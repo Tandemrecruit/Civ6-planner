@@ -228,7 +228,8 @@ const GameView: React.FC<GameViewProps> = ({ onNewGame }) => {
   };
 
   const selectedTile = selectedCoord ? tiles.get(coordKey(selectedCoord)) || null : null;
-  const overlayModifiers: AdjacencyModifiers | undefined = overlayPolicyEnabled ? { policyMultiplier: 2 } : undefined;
+  const overlayModifiers: AdjacencyModifiers | undefined =
+    overlayPolicyEnabled && overlayDistrict ? { policyMultiplier: 2, policyDistrict: overlayDistrict } : undefined;
 
   const victoryIcon: Record<string, string> = {
     science: "🔬",

@@ -75,6 +75,8 @@ export interface AdjacencyResult {
  */
 export interface AdjacencyModifiers {
   policyMultiplier?: number;
+  /** Limit policy multiplier to a specific district (optional). */
+  policyDistrict?: DistrictType;
 }
 
 // ============================================================================
@@ -592,6 +594,19 @@ const calculateGovernmentPlazaBonus = (neighbors: Tile[]): AdjacencySource | nul
 };
 
 /**
+ * Get the effective policy multiplier for a district.
+ * If no policy district is specified, apply to all (legacy behavior).
+ */
+const getPolicyMultiplier = (district: DistrictType, modifiers?: AdjacencyModifiers): number => {
+  const multiplier = modifiers?.policyMultiplier ?? 1;
+  if (multiplier === 1) return 1;
+
+  const policyDistrict = modifiers?.policyDistrict;
+  if (!policyDistrict || policyDistrict === district) return multiplier;
+  return 1;
+};
+
+/**
  * Calculate adjacency bonus for a specific district type at a given coordinate.
  *
  * @param coord - The hex coordinate to calculate adjacency for
@@ -619,6 +634,7 @@ export const calculateAdjacency = (
   const neighbors = getNeighborTiles(coord, tiles);
   const centerTile = tiles.get(coordKey(coord));
   const sources: AdjacencySource[] = [];
+  const policyMultiplier = getPolicyMultiplier(district, modifiers);
 
   // Get civ-specific modifiers
   const civModifiers = getCivModifiers(playerCiv);
@@ -679,7 +695,7 @@ export const calculateAdjacency = (
       // Harbor has special adjacency rules - calculated separately
       const harborSources = calculateHarborAdjacency(neighbors);
       const baseBonus = Math.floor(harborSources.reduce((sum, s) => sum + s.totalBonus, 0));
-      const multiplier = modifiers?.policyMultiplier ?? 1;
+      const multiplier = policyMultiplier;
       return {
         district,
         baseBonus,
@@ -716,7 +732,7 @@ export const calculateAdjacency = (
   // Calculate total bonus (floor of sum of each source's totalBonus for consistent summation)
   const rawTotal = sources.reduce((sum, s) => sum + s.totalBonus, 0);
   const baseBonus = Math.floor(rawTotal);
-  const multiplier = modifiers?.policyMultiplier ?? 1;
+  const multiplier = policyMultiplier;
   const bonus = Math.floor(baseBonus * multiplier);
 
   return {

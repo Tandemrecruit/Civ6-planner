@@ -100,7 +100,7 @@ const AdjacencyOverlay: React.FC<AdjacencyOverlayProps> = ({ overlayDistrict, ti
     });
 
     return data;
-  }, [overlayDistrict, tiles, playerCiv]);
+  }, [overlayDistrict, tiles, playerCiv, modifiers]);
 
   if (!overlayData.length) return null;
 

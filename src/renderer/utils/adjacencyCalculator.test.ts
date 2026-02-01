@@ -65,6 +65,35 @@ describe("adjacencyCalculator", () => {
     expect(bySource.get("District")?.totalBonus).toBe(1);
   });
 
+  it("applies policy multiplier only to the targeted district", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, modifier: "mountain" })],
+      [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, modifier: "mountain" })],
+      [coordKey({ q: 0, r: -1 }), makeTile({ coord: { q: 0, r: -1 }, features: ["rainforest"] })],
+      [coordKey({ q: -1, r: 0 }), makeTile({ coord: { q: -1, r: 0 }, features: ["woods"] })],
+    ]);
+
+    const baseCampus = calculateAdjacency(center, "campus", tiles);
+    const baseHolySite = calculateAdjacency(center, "holy_site", tiles);
+
+    const campusWithPolicy = calculateAdjacency(center, "campus", tiles, undefined, {
+      policyMultiplier: 2,
+      policyDistrict: "campus",
+    });
+    const holyWithPolicy = calculateAdjacency(center, "holy_site", tiles, undefined, {
+      policyMultiplier: 2,
+      policyDistrict: "campus",
+    });
+
+    expect(campusWithPolicy.bonus).toBe(baseCampus.bonus * 2);
+    expect(campusWithPolicy.appliedMultiplier).toBe(2);
+    expect(holyWithPolicy.bonus).toBe(baseHolySite.bonus);
+    expect(holyWithPolicy.appliedMultiplier).toBeUndefined();
+  });
+
   it("calculateAdjacency computes Industrial Zone adjacency (aqueduct/dam/canal, strategic, quarry, mine, lumber mill)", () => {
     const center = { q: 0, r: 0 } as const;
 
