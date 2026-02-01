@@ -13,6 +13,7 @@ function makeTile(partial: Partial<Tile> & Pick<Tile, "coord">): Tile {
     features: partial.features ?? [],
     resource: partial.resource,
     riverEdges: partial.riverEdges ?? [false, false, false, false, false, false],
+    naturalWonder: partial.naturalWonder,
     improvement: partial.improvement,
     district: partial.district,
     wonder: partial.wonder,
@@ -56,12 +57,12 @@ describe("adjacencyCalculator", () => {
 
     const result = calculateAdjacency(center, "campus", tiles);
 
-    // Mountain (2) + Rainforest (1) + District adjacency (2 * 0.5 = 1) = 4
-    expect(result.bonus).toBe(4);
+    // Mountain (2 × 1 = 2) + Rainforest (1 × 0.5 = 0.5) + District adjacency (2 × 0.5 = 1) = 3.5 → floor = 3
+    expect(result.bonus).toBe(3);
 
     const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
     expect(bySource.get("Mountain")?.totalBonus).toBe(2);
-    expect(bySource.get("Rainforest")?.totalBonus).toBe(1);
+    expect(bySource.get("Rainforest")?.totalBonus).toBe(0.5);
     expect(bySource.get("District")?.totalBonus).toBe(1);
   });
 
@@ -152,13 +153,13 @@ describe("adjacencyCalculator", () => {
           resource: { name: "Crabs", type: "bonus", revealed: true },
         }),
       ],
-      // Adjacent district (+1 per current implementation)
+      // Adjacent district (+0.5 per standard district adjacency)
       [coordKey({ q: -1, r: 0 }), makeTile({ coord: { q: -1, r: 0 }, district: "campus" })],
     ]);
 
     const result = calculateAdjacency(center, "harbor", tiles);
 
-    // City Center (2) + Sea Resources (2) + District (1) = 5
-    expect(result.bonus).toBe(5);
+    // City Center (2) + Sea Resources (2 × 1 = 2) + District (1 × 0.5 = 0.5) = 4.5 → floor = 4
+    expect(result.bonus).toBe(4);
   });
 });

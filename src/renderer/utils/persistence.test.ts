@@ -13,6 +13,7 @@ function makeTile(partial: Partial<Tile> & Pick<Tile, "coord">): Tile {
     features: partial.features ?? [],
     resource: partial.resource,
     riverEdges: partial.riverEdges ?? [false, false, false, false, false, false],
+    naturalWonder: partial.naturalWonder,
     improvement: partial.improvement,
     district: partial.district,
     wonder: partial.wonder,

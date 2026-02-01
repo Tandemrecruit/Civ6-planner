@@ -275,6 +275,7 @@ export interface TilePlannedState {
  *   improvement: "camp",
  *   district: undefined,
  *   wonder: undefined,
+ *   naturalWonder: undefined,
  *   owningCityId: "city-456",
  *   isPillaged: false,
  *   plannedStates: [],
@@ -296,13 +297,26 @@ export interface Tile {
   resource?: Resource;
   /** Which hex edges have rivers (array of 6 booleans) */
   riverEdges: RiverEdges;
+  /**
+   * Natural wonder on this tile, if any.
+   *
+   * Natural wonders provide adjacency bonuses to certain districts:
+   * - Campus: +2 from Reef, Geothermal Fissure, Pamukkale, Great Barrier Reef
+   * - Holy Site: +2 from any natural wonder, +1 extra from Pamukkale (GS)
+   * - Theater Square: +2 from Pamukkale (GS)
+   * - Commercial Hub: +2 from Pamukkale (GS)
+   *
+   * Common natural wonder IDs: "pamukkale", "great_barrier_reef", "torres_del_paine",
+   * "mount_everest", "galapagos_islands", "cliffs_of_dover", etc.
+   */
+  naturalWonder?: string;
 
   // Dynamic properties (current state)
   /** Current improvement on the tile */
   improvement?: Improvement;
   /** District placed on this tile */
   district?: DistrictType;
-  /** Wonder built on this tile */
+  /** Wonder built on this tile (player-constructed wonders like Pyramids, Colosseum) */
   wonder?: string;
   /** ID of the city that owns this tile */
   owningCityId?: string;
