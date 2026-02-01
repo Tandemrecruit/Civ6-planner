@@ -25,6 +25,7 @@ import {
   HEX_SIZE,
 } from "../utils/hexUtils";
 import { calculateAdjacency, getAdjacencyColor, isWaterDistrict, type AdjacencyModifiers } from "../utils/adjacencyCalculator";
+import { getNaturalWonderName } from "../data/naturalWonders";
 import "./HexGrid.css";
 
 /**
@@ -310,6 +311,7 @@ const HexGrid: React.FC<HexGridProps> = ({ onTileSelect, selectedTile, overlayDi
     const hasDistrict = !!tile.district;
     const hasImprovement = !!tile.improvement;
     const primaryFeature = tile.features.length > 0 ? tile.features[0] : null;
+    const naturalWonderName = tile.naturalWonder ? (getNaturalWonderName(tile.naturalWonder) ?? tile.naturalWonder) : undefined;
 
     const featureIcon = primaryFeature ? featureIcons[primaryFeature] : undefined;
 
@@ -538,6 +540,17 @@ const HexGrid: React.FC<HexGridProps> = ({ onTileSelect, selectedTile, overlayDi
               fontWeight="bold"
             >
               P
+            </text>
+          </g>
+        )}
+
+        {/* Natural wonder badge */}
+        {tile.naturalWonder && (
+          <g pointerEvents="none">
+            {naturalWonderName && <title>{naturalWonderName}</title>}
+            <circle cx={x} cy={y - HEX_SIZE * 0.48} r={9} fill="rgba(0, 0, 0, 0.6)" stroke="rgba(255, 255, 255, 0.4)" strokeWidth={1} />
+            <text x={x} y={y - HEX_SIZE * 0.46} textAnchor="middle" dominantBaseline="central" fontSize={8} fill="#fff" fontWeight="bold">
+              NW
             </text>
           </g>
         )}

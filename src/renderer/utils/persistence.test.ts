@@ -124,4 +124,51 @@ describe("persistence", () => {
 
     warnSpy.mockRestore();
   });
+
+  it("round-trips natural wonder values", () => {
+    const tileCoord = { q: 2, r: -1 } as const;
+    const tile = makeTile({ coord: tileCoord, naturalWonder: "pamukkale" });
+    const state = makeState({
+      tiles: new Map([[coordKey(tileCoord), tile]]),
+    });
+
+    const roundTripped = deserialize(serialize(state));
+    const loadedTile = roundTripped.tiles.get(coordKey(tileCoord));
+
+    expect(loadedTile?.naturalWonder).toBe("pamukkale");
+  });
+
+  it("allows tiles without naturalWonder in serialized data", () => {
+    const state = makeState();
+    const serialized = serialize(state);
+
+    const [tileKey, tile] = serialized.tiles[0] ?? [];
+    const modifiedTile = { ...(tile as Tile) };
+    delete (modifiedTile as Partial<Tile>).naturalWonder;
+    serialized.tiles[0] = [tileKey as string, modifiedTile];
+
+    const roundTripped = deserialize(serialized);
+    const loadedTile = roundTripped.tiles.get(tileKey as string);
+
+    expect(loadedTile?.naturalWonder).toBeUndefined();
+  });
+
+  it("clears invalid natural wonder IDs on load", () => {
+    const tileCoord = { q: 4, r: 2 } as const;
+    const tile = makeTile({ coord: tileCoord, naturalWonder: "not_a_real_wonder" });
+    const state = makeState({
+      tiles: new Map([[coordKey(tileCoord), tile]]),
+    });
+
+    const serialized = serialize(state);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const roundTripped = deserialize(serialized);
+    const loadedTile = roundTripped.tiles.get(coordKey(tileCoord));
+
+    expect(loadedTile?.naturalWonder).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    warnSpy.mockRestore();
+  });
 });

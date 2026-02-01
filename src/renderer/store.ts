@@ -32,6 +32,7 @@ import {
   ThreatLevel,
   PolicyLoadout,
 } from "../types/model";
+import type { NaturalWonderId } from "./data/naturalWonders";
 
 /**
  * Combined game state and actions interface.
@@ -132,6 +133,21 @@ interface GameStore extends GameState {
    * updateTile({ q: 3, r: -1 }, { district: "campus", improvement: undefined });
    */
   updateTile: (coord: HexCoord, updates: Partial<Tile>) => void;
+
+  /**
+   * Set a natural wonder on a tile.
+   *
+   * @param coord - Coordinates of the tile to update
+   * @param naturalWonder - Natural wonder ID to assign
+   */
+  setTileNaturalWonder: (coord: HexCoord, naturalWonder: NaturalWonderId) => void;
+
+  /**
+   * Clear the natural wonder on a tile.
+   *
+   * @param coord - Coordinates of the tile to update
+   */
+  clearTileNaturalWonder: (coord: HexCoord) => void;
 
   /**
    * Add a planned future state to a tile's timeline.
@@ -401,7 +417,7 @@ const createEmptyState = (): Omit<GameState, "setup"> => ({
  *   riverEdges: [false, false, false, false, false, false]
  * });
  */
-export const useGameStore = create<GameStore>((set) => ({
+export const useGameStore = create<GameStore>((set, get) => ({
   // Initial state
   setup: {
     playerCiv: "",
@@ -462,6 +478,14 @@ export const useGameStore = create<GameStore>((set) => ({
       newTiles.set(key, { ...existing, ...updates });
       return { tiles: newTiles, lastUpdated: new Date() };
     }),
+
+  setTileNaturalWonder: (coord, naturalWonder) => {
+    get().updateTile(coord, { naturalWonder });
+  },
+
+  clearTileNaturalWonder: (coord) => {
+    get().updateTile(coord, { naturalWonder: undefined });
+  },
 
   addTilePlan: (coord, plan) =>
     set((s) => {

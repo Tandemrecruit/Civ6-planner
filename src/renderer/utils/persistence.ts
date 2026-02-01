@@ -19,6 +19,7 @@
  */
 
 import { GameState, SerializedGameState, CURRENT_SCHEMA_VERSION, Tile } from "../../types/model";
+import { isNaturalWonderId } from "../data/naturalWonders";
 
 /**
  * Convert runtime GameState to a JSON-serializable format.
@@ -114,11 +115,25 @@ export const deserialize = (data: SerializedGameState): GameState => {
     // Add migration logic here when schema changes
   }
 
+  const tiles = new Map(data.tiles as [string, Tile][]);
+  let invalidNaturalWonderCount = 0;
+  tiles.forEach((tile, key) => {
+    if (!tile.naturalWonder) return;
+    if (!isNaturalWonderId(tile.naturalWonder)) {
+      invalidNaturalWonderCount += 1;
+      tiles.set(key, { ...tile, naturalWonder: undefined });
+    }
+  });
+
+  if (invalidNaturalWonderCount > 0) {
+    console.warn(`Cleared ${invalidNaturalWonderCount} invalid natural wonder value(s) while loading save data.`);
+  }
+
   return {
     setup: data.setup,
     currentTurn: data.currentTurn,
     currentEra: data.currentEra,
-    tiles: new Map(data.tiles as [string, Tile][]),
+    tiles,
     cities: data.cities,
     completedTechs: new Set(data.completedTechs),
     completedCivics: new Set(data.completedCivics),

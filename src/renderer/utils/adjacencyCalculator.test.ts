@@ -129,6 +129,38 @@ describe("adjacencyCalculator", () => {
     expect(doubled.bonus).toBe(20);
   });
 
+  it("counts natural wonders for Campus adjacency", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, naturalWonder: "pamukkale" })],
+      [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, naturalWonder: "great_barrier_reef" })],
+    ]);
+
+    const result = calculateAdjacency(center, "campus", tiles);
+
+    expect(result.bonus).toBe(4);
+    const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
+    expect(bySource.get("Natural Wonder")?.totalBonus).toBe(4);
+  });
+
+  it("counts Pamukkale as a natural wonder plus its bonus for Holy Site", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, naturalWonder: "pamukkale" })],
+    ]);
+
+    const result = calculateAdjacency(center, "holy_site", tiles);
+
+    expect(result.bonus).toBe(3);
+    const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
+    expect(bySource.get("Natural Wonder")?.totalBonus).toBe(2);
+    expect(bySource.get("Pamukkale (GS)")?.totalBonus).toBe(1);
+  });
+
   it("calculateAdjacency computes Harbor adjacency with sea resources", () => {
     const center = { q: 0, r: 0 } as const;
 

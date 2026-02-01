@@ -23,6 +23,7 @@ import {
   TilePlannedState,
 } from "../../types/model";
 import type { AdjacencyModifiers } from "../utils/adjacencyCalculator";
+import { NATURAL_WONDERS, type NaturalWonderId } from "../data/naturalWonders";
 import AdjacencyPanel from "./AdjacencyPanel";
 import "./TileInspector.css";
 
@@ -207,7 +208,7 @@ const RIVER_EDGE_LABELS = ["E", "SE", "SW", "W", "NW", "NE"];
  * )}
  */
 const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adjacencyModifiers }) => {
-  const { addTile, updateTile, lockTile, addTilePlan, removeTilePlan, tiles, setup } = useGameStore();
+  const { addTile, updateTile, setTileNaturalWonder, clearTileNaturalWonder, lockTile, addTilePlan, removeTilePlan, tiles, setup } = useGameStore();
 
   // Form state for tile properties
   const [terrain, setTerrain] = useState<Terrain>(tile?.terrain || "grassland");
@@ -215,6 +216,7 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
   const [features, setFeatures] = useState<Feature[]>(tile?.features || []);
   const [district, setDistrict] = useState<DistrictType | "">(tile?.district || "");
   const [improvement, setImprovement] = useState<Improvement | "">(tile?.improvement || "");
+  const [naturalWonder, setNaturalWonder] = useState<NaturalWonderId | "">((tile?.naturalWonder as NaturalWonderId) || "");
 
   // Resource state
   const [hasResource, setHasResource] = useState(!!tile?.resource);
@@ -243,6 +245,7 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
       setFeatures(tile.features);
       setDistrict(tile.district || "");
       setImprovement(tile.improvement || "");
+      setNaturalWonder((tile.naturalWonder as NaturalWonderId) || "");
       setHasResource(!!tile.resource);
       setResourceType(tile.resource?.type || "bonus");
       setResourceName(tile.resource?.name || "");
@@ -255,6 +258,7 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
       setFeatures([]);
       setDistrict("");
       setImprovement("");
+      setNaturalWonder("");
       setHasResource(false);
       setResourceType("bonus");
       setResourceName("");
@@ -278,6 +282,7 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
 
   const handleSave = () => {
     const resource = hasResource && resourceName ? { name: resourceName, type: resourceType, revealed: resourceRevealed } : undefined;
+    const selectedNaturalWonder = naturalWonder ? (naturalWonder as NaturalWonderId) : undefined;
 
     if (isNewTile) {
       addTile({
@@ -287,6 +292,7 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
         features,
         resource,
         riverEdges,
+        naturalWonder: selectedNaturalWonder,
       });
     } else {
       updateTile(coord, {
@@ -298,6 +304,14 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
         resource,
         riverEdges,
       });
+
+      if (tile?.naturalWonder !== selectedNaturalWonder) {
+        if (selectedNaturalWonder) {
+          setTileNaturalWonder(coord, selectedNaturalWonder);
+        } else {
+          clearTileNaturalWonder(coord);
+        }
+      }
     }
   };
 
@@ -456,6 +470,19 @@ const TileInspector: React.FC<TileInspectorProps> = ({ coord, tile, onClose, adj
               </label>
             ))}
           </div>
+        </div>
+
+        {/* Natural Wonder */}
+        <div className="field-group">
+          <label>Natural Wonder</label>
+          <select value={naturalWonder} onChange={(e) => setNaturalWonder(e.target.value as NaturalWonderId | "")}>
+            <option value="">None</option>
+            {NATURAL_WONDERS.map((wonder) => (
+              <option key={wonder.id} value={wonder.id}>
+                {wonder.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Rivers */}
