@@ -142,7 +142,22 @@ describe("adjacencyCalculator", () => {
 
     expect(result.bonus).toBe(4);
     const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
-    expect(bySource.get("Natural Wonder")?.totalBonus).toBe(4);
+    expect(bySource.get("Pamukkale / Great Barrier Reef")?.totalBonus).toBe(4);
+  });
+
+  it("does not count non-science natural wonders for Campus adjacency", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, naturalWonder: "yosemite" })],
+    ]);
+
+    const result = calculateAdjacency(center, "campus", tiles);
+
+    expect(result.bonus).toBe(0);
+    const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
+    expect(bySource.get("Pamukkale / Great Barrier Reef")).toBeUndefined();
   });
 
   it("counts Pamukkale as a natural wonder plus its bonus for Holy Site", () => {

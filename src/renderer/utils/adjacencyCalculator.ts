@@ -382,23 +382,24 @@ const createSource = (source: string, count: number, bonusPerSource: number): Ad
 /**
  * Calculate Campus adjacency bonus.
  * +1 from mountains, +0.5 from rainforest, +2 from reef, +2 from geothermal fissure,
- * +2 from natural wonders (Pamukkale, Great Barrier Reef), +0.5 from districts
+ * +2 from specific natural wonders (Pamukkale, Great Barrier Reef), +0.5 from districts
  */
 const calculateCampusAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
+  const campusWonderBonusIds = new Set(["pamukkale", "great_barrier_reef"]);
 
   const mountains = countMatching(neighbors, (t) => t.modifier === "mountain");
   const rainforest = countMatching(neighbors, (t) => t.features.includes("rainforest"));
   const reef = countMatching(neighbors, (t) => t.features.includes("reef"));
   const geothermal = countMatching(neighbors, (t) => t.features.includes("geothermal"));
   // Natural wonders that provide Campus adjacency (Pamukkale, Great Barrier Reef)
-  const naturalWonders = countMatching(neighbors, (t) => t.naturalWonder !== undefined);
+  const naturalWonders = countMatching(neighbors, (t) => t.naturalWonder !== undefined && campusWonderBonusIds.has(t.naturalWonder));
 
   const mountainSource = createSource("Mountain", mountains, 1);
   const rainforestSource = createSource("Rainforest", rainforest, 0.5);
   const reefSource = createSource("Reef", reef, 2);
   const geothermalSource = createSource("Geothermal Fissure", geothermal, 2);
-  const naturalWonderSource = createSource("Natural Wonder", naturalWonders, 2);
+  const naturalWonderSource = createSource("Pamukkale / Great Barrier Reef", naturalWonders, 2);
 
   if (mountainSource) sources.push(mountainSource);
   if (rainforestSource) sources.push(rainforestSource);

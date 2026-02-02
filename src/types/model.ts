@@ -301,7 +301,7 @@ export interface Tile {
    * Natural wonder on this tile, if any.
    *
    * Natural wonders provide adjacency bonuses to certain districts:
-   * - Campus: +2 from Reef, Geothermal Fissure, Pamukkale, Great Barrier Reef
+   * - Campus: +2 from Reef and Geothermal Fissure features, and +2 from Pamukkale / Great Barrier Reef natural wonders
    * - Holy Site: +2 from any natural wonder, +1 extra from Pamukkale (GS)
    * - Theater Square: +2 from Pamukkale (GS)
    * - Commercial Hub: +2 from Pamukkale (GS)
