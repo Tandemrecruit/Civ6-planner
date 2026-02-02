@@ -37,33 +37,35 @@ describe("adjacencyCalculator", () => {
     expect(getAdjacencyRating(5)).toBe("Excellent");
   });
 
-  it("calculateAdjacency computes a simple Campus adjacency with district bonus", () => {
+  it("calculateAdjacency computes Campus adjacency with per-2 sources", () => {
     const center = { q: 0, r: 0 } as const;
 
     // Neighbors (in the axial directions used by hexNeighbors):
     // E (1,0): mountain
     // NE (1,-1): mountain
     // NW (0,-1): rainforest
-    // W (-1,0): city center (counts for district adjacency)
-    // SW (-1,1): holy site (counts for district adjacency)
+    // W (-1,0): rainforest
+    // SW (-1,1): city center (no district adjacency for non-Japan)
+    // SE (0,1): holy site (no district adjacency for non-Japan)
     const tiles = new Map<string, Tile>([
       [coordKey(center), makeTile({ coord: center })],
       [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, modifier: "mountain" })],
       [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, modifier: "mountain" })],
       [coordKey({ q: 0, r: -1 }), makeTile({ coord: { q: 0, r: -1 }, features: ["rainforest"] })],
-      [coordKey({ q: -1, r: 0 }), makeTile({ coord: { q: -1, r: 0 }, district: "city_center" })],
-      [coordKey({ q: -1, r: 1 }), makeTile({ coord: { q: -1, r: 1 }, district: "holy_site" })],
+      [coordKey({ q: -1, r: 0 }), makeTile({ coord: { q: -1, r: 0 }, features: ["rainforest"] })],
+      [coordKey({ q: -1, r: 1 }), makeTile({ coord: { q: -1, r: 1 }, district: "city_center" })],
+      [coordKey({ q: 0, r: 1 }), makeTile({ coord: { q: 0, r: 1 }, district: "holy_site" })],
     ]);
 
     const result = calculateAdjacency(center, "campus", tiles);
 
-    // Mountain (2 × 1 = 2) + Rainforest (1 × 0.5 = 0.5) + District adjacency (2 × 0.5 = 1) = 3.5 → floor = 3
+    // Mountain (2 × 1 = 2) + Rainforest (2 → +1 per 2) = 3
     expect(result.bonus).toBe(3);
 
     const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
     expect(bySource.get("Mountain")?.totalBonus).toBe(2);
-    expect(bySource.get("Rainforest")?.totalBonus).toBe(0.5);
-    expect(bySource.get("District")?.totalBonus).toBe(1);
+    expect(bySource.get("Rainforest (per 2)")?.totalBonus).toBe(1);
+    expect(bySource.get("District (Japan)")).toBeUndefined();
   });
 
   it("applies policy multiplier only to the targeted district", () => {
@@ -95,6 +97,22 @@ describe("adjacencyCalculator", () => {
     expect(holyWithPolicy.appliedMultiplier).toBeUndefined();
   });
 
+  it("applies Japan's district adjacency bonus", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, district: "city_center" })],
+      [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, district: "holy_site" })],
+    ]);
+
+    const result = calculateAdjacency(center, "campus", tiles, "japan");
+
+    expect(result.bonus).toBe(2);
+    const bySource = new Map(result.breakdown.map((s) => [s.source, s]));
+    expect(bySource.get("District (Japan)")?.totalBonus).toBe(2);
+  });
+
   it("calculateAdjacency computes Industrial Zone adjacency (aqueduct/dam/canal, strategic, quarry, mine, lumber mill)", () => {
     const center = { q: 0, r: 0 } as const;
 
@@ -114,19 +132,19 @@ describe("adjacencyCalculator", () => {
           resource: { name: "Iron", type: "strategic", revealed: false },
         }),
       ],
-      // Mine (+0.5) and Lumber Mill (+0.5)
+      // Mine (+1 per 2) and Lumber Mill (+1 per 2)
       [coordKey({ q: 0, r: 1 }), makeTile({ coord: { q: 0, r: 1 }, improvement: "mine" })],
       [coordKey({ q: 1, r: 1 }), makeTile({ coord: { q: 1, r: 1 }, improvement: "lumber_mill" })],
     ]);
 
     const result = calculateAdjacency(center, "industrial_zone", tiles);
 
-    // (3 × 2) + 1 + 1 + 0.5 + 0.5 + district adjacency (3 × 0.5 = 1.5) = 10.5 → 10
-    expect(result.bonus).toBe(10);
+    // (3 × 2) + 1 + 1 + mine(0) + lumber(0) = 8
+    expect(result.bonus).toBe(8);
 
     const doubled = calculateAdjacency(center, "industrial_zone", tiles, undefined, { policyMultiplier: 2 });
-    expect(doubled.baseBonus).toBe(10);
-    expect(doubled.bonus).toBe(20);
+    expect(doubled.baseBonus).toBe(8);
+    expect(doubled.bonus).toBe(16);
   });
 
   it("counts natural wonders for Campus adjacency", () => {
@@ -200,13 +218,60 @@ describe("adjacencyCalculator", () => {
           resource: { name: "Crabs", type: "bonus", revealed: true },
         }),
       ],
-      // Adjacent district (+0.5 per standard district adjacency)
+      // Adjacent district (no district adjacency for non-Japan)
       [coordKey({ q: -1, r: 0 }), makeTile({ coord: { q: -1, r: 0 }, district: "campus" })],
     ]);
 
     const result = calculateAdjacency(center, "harbor", tiles);
 
-    // City Center (2) + Sea Resources (2 × 1 = 2) + District (1 × 0.5 = 0.5) = 4.5 → floor = 4
+    // City Center (2) + Sea Resources (2 × 1 = 2) = 4
     expect(result.bonus).toBe(4);
+  });
+
+  it("does not combine different per-2 sources into +1 (Campus)", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      // 1 rainforest
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, features: ["rainforest"] })],
+      // 1 district
+      [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, district: "city_center" })],
+    ]);
+
+    const result = calculateAdjacency(center, "campus", tiles);
+
+    // Civ6 style: +1 per 2 rainforests; no district adjacency for non-Japan
+    // => 1 rainforest = 0, total = 0
+    expect(result.bonus).toBe(0);
+  });
+
+  it("does not combine Mine and Lumber Mill per-2 adjacency into +1 (Industrial Zone)", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, improvement: "mine" })],
+      [coordKey({ q: 1, r: -1 }), makeTile({ coord: { q: 1, r: -1 }, improvement: "lumber_mill" })],
+    ]);
+
+    const result = calculateAdjacency(center, "industrial_zone", tiles);
+
+    // Civ6: both are minor buckets, rounded down independently => 0
+    expect(result.bonus).toBe(0);
+  });
+
+  it("adds Government Plaza +1 adjacency to Harbor (not just district adjacency)", () => {
+    const center = { q: 0, r: 0 } as const;
+
+    const tiles = new Map<string, Tile>([
+      [coordKey(center), makeTile({ coord: center, terrain: "coast" })],
+      [coordKey({ q: 1, r: 0 }), makeTile({ coord: { q: 1, r: 0 }, district: "government_plaza" })],
+    ]);
+
+    const result = calculateAdjacency(center, "harbor", tiles);
+
+    // Expected at least +1 from Government Plaza's special adjacency
+    expect(result.bonus).toBe(1);
   });
 });

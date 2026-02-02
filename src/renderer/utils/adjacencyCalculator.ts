@@ -28,9 +28,9 @@ import { hexNeighbors } from "./hexUtils";
 export interface AdjacencySource {
   /** Display name of the bonus source (e.g., "Mountain", "Mine", "River") */
   source: string;
-  /** Number of adjacent tiles providing this bonus */
+  /** Number of sources providing this bonus (pairs for per-2 bonuses) */
   count: number;
-  /** Bonus per adjacent source */
+  /** Bonus per source (or per pair for per-2 bonuses) */
   bonusPerSource: number;
   /** Total bonus from this source (count * bonusPerSource; final bonus is floor of sum of totalBonus) */
   totalBonus: number;
@@ -42,11 +42,11 @@ export interface AdjacencySource {
  * @example
  * const campusResult: AdjacencyResult = {
  *   district: "campus",
- *   bonus: 4,
+ *   bonus: 5,
  *   breakdown: [
  *     { source: "Mountain", count: 2, bonusPerSource: 1, totalBonus: 2 },
- *     { source: "Rainforest", count: 1, bonusPerSource: 1, totalBonus: 1 },
- *     { source: "District", count: 2, bonusPerSource: 0.5, totalBonus: 1 }
+ *     { source: "Rainforest (per 2)", count: 1, bonusPerSource: 1, totalBonus: 1 },
+ *     { source: "District (Japan)", count: 2, bonusPerSource: 1, totalBonus: 2 }
  *   ]
  * };
  */
@@ -84,7 +84,7 @@ export interface AdjacencyModifiers {
 // ============================================================================
 
 /**
- * Districts that receive standard minor adjacency bonuses (+0.5 per adjacent district).
+ * Standard specialty districts that receive yield adjacency calculations.
  *
  * Note: Entertainment Complex, Water Park, Aerodrome, Spaceport, Neighborhood,
  * Diplomatic Quarter, and Preserve do NOT receive yield adjacency bonuses.
@@ -94,7 +94,7 @@ export interface AdjacencyModifiers {
  * - Diplomatic Quarter: envoy/spy effects (not yield adjacency)
  * - Preserve: buffs adjacent tiles (not yield adjacency)
  */
-const STANDARD_DISTRICTS: DistrictType[] = ["campus", "holy_site", "theater_square", "commercial_hub", "industrial_zone", "encampment"];
+const STANDARD_DISTRICTS: DistrictType[] = ["campus", "holy_site", "theater_square", "commercial_hub", "industrial_zone"];
 
 /**
  * Districts that count for adjacency bonuses from other districts.
@@ -148,8 +148,8 @@ export function isWaterDistrict(district: DistrictType): boolean {
  * reflecting unique abilities and districts.
  */
 export interface CivAdjacencyModifiers {
-  /** Multiplier for district adjacency (default 0.5, Japan gets 1.0) */
-  districtBonusMultiplier: number;
+  /** District adjacency per adjacent district (default 0, Japan gets 1). */
+  districtAdjacencyPerDistrict: number;
   /** Additional bonuses for specific features (e.g., Brazil rainforest) */
   featureBonuses: Record<string, number>;
   /** Custom district adjacency rules */
@@ -178,7 +178,7 @@ interface CustomDistrictRules {
  */
 export const getCivModifiers = (civId?: string): CivAdjacencyModifiers => {
   const defaultModifiers: CivAdjacencyModifiers = {
-    districtBonusMultiplier: 0.5,
+    districtAdjacencyPerDistrict: 0,
     featureBonuses: {},
     customDistricts: {},
   };
@@ -190,7 +190,7 @@ export const getCivModifiers = (civId?: string): CivAdjacencyModifiers => {
       // Meiji Restoration: All districts get +1 adjacency from other districts
       return {
         ...defaultModifiers,
-        districtBonusMultiplier: 1.0,
+        districtAdjacencyPerDistrict: 1,
       };
 
     case "germany":
@@ -243,7 +243,7 @@ export const getCivModifiers = (civId?: string): CivAdjacencyModifiers => {
       };
 
     case "australia":
-      // Outback Station pastures provide +0.5 production adjacency (applies via improvements)
+      // Outback Station pastures provide +1 per 2 adjacency (applies via improvements)
       // Charming/Breathtaking appeal provides +3/+6 to specific districts
       return {
         ...defaultModifiers,
@@ -375,14 +375,34 @@ const createSource = (source: string, count: number, bonusPerSource: number): Ad
   };
 };
 
+/**
+ * Create a per-2 adjacency source entry (e.g., +1 for every 2 tiles of a type).
+ *
+ * @param source - Name of the bonus source
+ * @param rawCount - Number of adjacent sources (raw, before pairing)
+ * @param bonusPerPair - Bonus per pair of sources (default +1)
+ * @returns AdjacencySource object, or null if fewer than 2 sources
+ */
+const createPer2Source = (source: string, rawCount: number, bonusPerPair: number = 1): AdjacencySource | null => {
+  const pairCount = Math.floor(rawCount / 2);
+  if (pairCount === 0) return null;
+  const suffix = rawCount % 2 === 0 ? "(per 2)" : `(per 2, ${rawCount} total)`;
+  return {
+    source: `${source} ${suffix}`,
+    count: pairCount,
+    bonusPerSource: bonusPerPair,
+    totalBonus: pairCount * bonusPerPair,
+  };
+};
+
 // ============================================================================
 // DISTRICT-SPECIFIC CALCULATORS
 // ============================================================================
 
 /**
  * Calculate Campus adjacency bonus.
- * +1 from mountains, +0.5 from rainforest, +2 from reef, +2 from geothermal fissure,
- * +2 from specific natural wonders (Pamukkale, Great Barrier Reef), +0.5 from districts
+ * +1 from mountains, +1 per 2 rainforests, +2 from reef, +2 from geothermal fissure,
+ * +2 from specific natural wonders (Pamukkale, Great Barrier Reef)
  */
 const calculateCampusAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
@@ -396,7 +416,7 @@ const calculateCampusAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const naturalWonders = countMatching(neighbors, (t) => t.naturalWonder !== undefined && campusWonderBonusIds.has(t.naturalWonder));
 
   const mountainSource = createSource("Mountain", mountains, 1);
-  const rainforestSource = createSource("Rainforest", rainforest, 0.5);
+  const rainforestSource = createPer2Source("Rainforest", rainforest, 1);
   const reefSource = createSource("Reef", reef, 2);
   const geothermalSource = createSource("Geothermal Fissure", geothermal, 2);
   const naturalWonderSource = createSource("Pamukkale / Great Barrier Reef", naturalWonders, 2);
@@ -412,7 +432,7 @@ const calculateCampusAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
 
 /**
  * Calculate Holy Site adjacency bonus.
- * +1 from mountains, +0.5 from woods, +2 from natural wonders, +0.5 from districts
+ * +1 from mountains, +1 per 2 woods, +2 from natural wonders
  * Gathering Storm: Pamukkale provides +1 (in addition to being a natural wonder)
  */
 const calculateHolySiteAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
@@ -426,7 +446,7 @@ const calculateHolySiteAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const pamukkale = countMatching(neighbors, (t) => t.naturalWonder === "pamukkale");
 
   const mountainSource = createSource("Mountain", mountains, 1);
-  const woodsSource = createSource("Woods", woods, 0.5);
+  const woodsSource = createPer2Source("Woods", woods, 1);
   const naturalWonderSource = createSource("Natural Wonder", naturalWonders, 2);
   const pamukkaleSource = createSource("Pamukkale (GS)", pamukkale, 1);
 
@@ -440,7 +460,7 @@ const calculateHolySiteAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
 
 /**
  * Calculate Theater Square adjacency bonus.
- * +2 from wonders, +2 from entertainment complex/water park, +2 from Pamukkale (GS), +0.5 from districts
+ * +2 from wonders, +2 from entertainment complex/water park, +2 from Pamukkale (GS)
  */
 const calculateTheaterSquareAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
@@ -463,7 +483,7 @@ const calculateTheaterSquareAdjacency = (neighbors: Tile[]): AdjacencySource[] =
 
 /**
  * Calculate Commercial Hub adjacency bonus.
- * +2 from harbors, +2 from rivers (if tile has river), +2 from Pamukkale (GS), +0.5 from districts
+ * +2 from harbors, +2 from rivers (if tile has river), +2 from Pamukkale (GS)
  */
 const calculateCommercialHubAdjacency = (neighbors: Tile[], centerTile: Tile | undefined): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
@@ -487,7 +507,7 @@ const calculateCommercialHubAdjacency = (neighbors: Tile[], centerTile: Tile | u
 
 /**
  * Calculate Industrial Zone adjacency bonus.
- * +1 from mines, +1 from quarries, +2 from strategic resources with improvement, +0.5 from districts
+ * +1 per 2 mines, +1 from quarries, +1 from strategic resources, +1 per 2 lumber mills
  */
 const calculateIndustrialZoneAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
@@ -495,7 +515,7 @@ const calculateIndustrialZoneAdjacency = (neighbors: Tile[]): AdjacencySource[] 
   // Gathering Storm-era adjacency (high-impact rules):
   // +2 per adjacent Aqueduct/Dam/Canal
   // +1 per adjacent Quarry or Strategic Resource
-  // +0.5 per adjacent Mine or Lumber Mill
+  // +1 per 2 adjacent Mine or Lumber Mill
   const aqueductDamCanal = countMatching(neighbors, (t) => t.district === "aqueduct" || t.district === "dam" || t.district === "canal");
   const quarries = countMatching(neighbors, (t) => t.improvement === "quarry");
   const strategicResources = countMatching(neighbors, (t) => t.resource?.type === "strategic");
@@ -505,8 +525,8 @@ const calculateIndustrialZoneAdjacency = (neighbors: Tile[]): AdjacencySource[] 
   const aqueductDamCanalSource = createSource("Aqueduct / Dam / Canal", aqueductDamCanal, 2);
   const quarrySource = createSource("Quarry", quarries, 1);
   const strategicSource = createSource("Strategic Resource", strategicResources, 1);
-  const mineSource = createSource("Mine", mines, 0.5);
-  const lumberMillSource = createSource("Lumber Mill", lumberMills, 0.5);
+  const mineSource = createPer2Source("Mine", mines, 1);
+  const lumberMillSource = createPer2Source("Lumber Mill", lumberMills, 1);
 
   if (aqueductDamCanalSource) sources.push(aqueductDamCanalSource);
   if (quarrySource) sources.push(quarrySource);
@@ -519,39 +539,30 @@ const calculateIndustrialZoneAdjacency = (neighbors: Tile[]): AdjacencySource[] 
 
 /**
  * Calculate Harbor adjacency bonus.
- * +2 from city center, +1 from sea resources, +0.5 from other districts
+ * +2 from city center, +1 from sea resources
  *
- * Note: City Center provides a major +2 bonus (not counted as minor district adjacency).
- * Other districts provide minor +0.5 adjacency per the standard Civ6 rules.
+ * Note: City Center provides a major +2 bonus.
  */
 const calculateHarborAdjacency = (neighbors: Tile[]): AdjacencySource[] => {
   const sources: AdjacencySource[] = [];
 
   const cityCenters = countMatching(neighbors, (t) => t.district === "city_center");
   const seaResources = countMatching(neighbors, (t) => (t.terrain === "coast" || t.terrain === "ocean") && t.resource !== undefined);
-  // Minor district adjacency: +0.5 per adjacent district (excluding City Center which gives +2)
-  const otherDistricts = countMatching(
-    neighbors,
-    (t) => t.district !== undefined && t.district !== "city_center" && ADJACENCY_PROVIDING_DISTRICTS.includes(t.district),
-  );
-
   const cityCenterSource = createSource("City Center", cityCenters, 2);
   const seaResourceSource = createSource("Sea Resource", seaResources, 1);
-  const districtSource = createSource("District", otherDistricts, 0.5);
 
   if (cityCenterSource) sources.push(cityCenterSource);
   if (seaResourceSource) sources.push(seaResourceSource);
-  if (districtSource) sources.push(districtSource);
 
   return sources;
 };
 
 /**
  * Calculate Encampment adjacency bonus.
- * Standard +0.5 from districts only
+ * No district-specific adjacency sources (civ bonuses handled elsewhere).
  */
 const calculateEncampmentAdjacency = (): AdjacencySource[] => {
-  // Encampment has no special adjacency bonuses beyond districts
+  // Encampment has no special adjacency bonuses (civ bonuses handled elsewhere)
   return [];
 };
 
@@ -565,23 +576,23 @@ const calculateEncampmentAdjacency = (): AdjacencySource[] => {
 // ============================================================================
 
 /**
- * Calculate the standard district adjacency bonus.
- * Most districts get +0.5 from each adjacent district.
+ * Calculate civ-based district adjacency (e.g., Japan's +1 per adjacent district).
  *
  * @param neighbors - Neighboring tiles
- * @param districtBonusMultiplier - Bonus per district (default 0.5, Japan gets 1)
+ * @param bonusPerDistrict - Bonus per adjacent district
+ * @param sourceName - Source label for the breakdown
  * @returns District adjacency source, or null if no adjacent districts
  */
-const calculateDistrictBonus = (neighbors: Tile[], districtBonusMultiplier: number = 0.5): AdjacencySource | null => {
+const calculateDistrictAdjacency = (neighbors: Tile[], bonusPerDistrict: number, sourceName: string): AdjacencySource | null => {
+  if (bonusPerDistrict <= 0) return null;
   const adjacentDistricts = countMatching(neighbors, (t) => t.district !== undefined && ADJACENCY_PROVIDING_DISTRICTS.includes(t.district));
 
-  return createSource("District", adjacentDistricts, districtBonusMultiplier);
+  return createSource(sourceName, adjacentDistricts, bonusPerDistrict);
 };
 
 /**
- * Calculate the extra bonus from adjacent Government Plaza.
- * Government Plaza is already counted in district adjacency (+0.5 per tile).
- * This adds the additional +1 per adjacent Government Plaza, for a total of +1.5 per plaza.
+ * Calculate the bonus from adjacent Government Plaza.
+ * Government Plaza provides +1 adjacency to adjacent districts.
  *
  * @param neighbors - Neighboring tiles
  * @returns Government Plaza adjacency source, or null if none adjacent
@@ -636,7 +647,7 @@ export const calculateAdjacency = (
 
   // Get civ-specific modifiers
   const civModifiers = getCivModifiers(playerCiv);
-  const districtBonusMultiplier = civModifiers.districtBonusMultiplier;
+  const districtAdjacencyPerDistrict = civModifiers.districtAdjacencyPerDistrict;
 
   // Calculate district-specific bonuses
   switch (district) {
@@ -646,7 +657,8 @@ export const calculateAdjacency = (
       if (civModifiers.customDistricts.campus) {
         for (const extra of civModifiers.customDistricts.campus.extraSources) {
           const count = countMatching(neighbors, extra.match);
-          const extraSource = createSource(extra.source, count, extra.bonusPerSource);
+          const extraSource =
+            extra.bonusPerSource === 0.5 ? createPer2Source(extra.source, count, 1) : createSource(extra.source, count, extra.bonusPerSource);
           if (extraSource) sources.push(extraSource);
         }
       }
@@ -684,24 +696,15 @@ export const calculateAdjacency = (
       if (civModifiers.customDistricts.industrial_zone) {
         for (const extra of civModifiers.customDistricts.industrial_zone.extraSources) {
           const count = countMatching(neighbors, extra.match);
-          const extraSource = createSource(extra.source, count, extra.bonusPerSource);
+          const extraSource =
+            extra.bonusPerSource === 0.5 ? createPer2Source(extra.source, count, 1) : createSource(extra.source, count, extra.bonusPerSource);
           if (extraSource) sources.push(extraSource);
         }
       }
       break;
-    case "harbor": {
-      // Harbor has special adjacency rules - calculated separately
-      const harborSources = calculateHarborAdjacency(neighbors);
-      const baseBonus = Math.floor(harborSources.reduce((sum, s) => sum + s.totalBonus, 0));
-      const multiplier = policyMultiplier;
-      return {
-        district,
-        baseBonus,
-        appliedMultiplier: multiplier !== 1 ? multiplier : undefined,
-        bonus: Math.floor(baseBonus * multiplier),
-        breakdown: harborSources,
-      };
-    }
+    case "harbor":
+      sources.push(...calculateHarborAdjacency(neighbors));
+      break;
     case "encampment":
       sources.push(...calculateEncampmentAdjacency());
       break;
@@ -723,14 +726,16 @@ export const calculateAdjacency = (
       // - Government Plaza: provides +1 to adjacent districts (handled by calculateGovernmentPlazaBonus)
       return { district, bonus: 0, breakdown: [] };
     default:
-      // For other districts, only standard district adjacency applies
       break;
   }
 
-  // Add standard district adjacency bonus.
-  // Note: Harbor returns early above with special rules, so no extra check is needed here.
-  if (STANDARD_DISTRICTS.includes(district)) {
-    const districtSource = calculateDistrictBonus(neighbors, districtBonusMultiplier);
+  // Add civ-based district adjacency (e.g., Japan).
+  if (districtAdjacencyPerDistrict > 0) {
+    const districtSource = calculateDistrictAdjacency(
+      neighbors,
+      districtAdjacencyPerDistrict,
+      districtAdjacencyPerDistrict === 1 ? "District (Japan)" : "District",
+    );
     if (districtSource) sources.push(districtSource);
   }
 
@@ -774,7 +779,7 @@ export const calculateAllAdjacencies = (
   // Districts with yield adjacency bonuses to calculate
   // Note: Entertainment Complex, Water Park, Preserve, Neighborhood, Diplomatic Quarter,
   // Aerodrome, and Spaceport do not have yield adjacency and are excluded.
-  const districtsToCalculate: DistrictType[] = ["campus", "holy_site", "theater_square", "commercial_hub", "industrial_zone", "harbor", "encampment"];
+  const districtsToCalculate: DistrictType[] = [...STANDARD_DISTRICTS, "harbor", "encampment"];
 
   const results = districtsToCalculate.map((district) => calculateAdjacency(coord, district, tiles, playerCiv, modifiers));
 
